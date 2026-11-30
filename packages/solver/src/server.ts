@@ -267,6 +267,9 @@ export class SolverServer {
   private routerAddress: Address;
   private quoteSignerAccount?: ReturnType<typeof privateKeyToAccount>;
   private rateLimiter: ApiRateLimiter;
+  private driftShareCache = new Map<string, { bps: bigint; fetchedAt: number }>();
+  private static readonly DRIFT_SHARE_TTL_MS = 60_000;
+  private static readonly DEFAULT_DRIFT_SHARE_BPS = 5000n;
   private routerStats = {
     totalQuotes: 0,
     hybridSplitQuotes: 0,
@@ -338,6 +341,45 @@ export class SolverServer {
 
   public getQuoteSignerAddress(): Address | undefined {
     return this.quoteSignerAccount?.address;
+  }
+
+  public setExecutionDriftShareBpsOverride(router: Address, bps: bigint) {
+    this.driftShareCache.set(router.toLowerCase(), {
+      bps,
+      fetchedAt: Number.MAX_SAFE_INTEGER,
+    });
+  }
+
+  /**
+   * Reads on-chain executionDriftShareBps() for the target router with a 60s cache.
+   * Ensures solver-signed quotedUserOut stays aligned whether a deployment uses
+   * 5000 bps (live Robinhood Chain mainnet) or 10_000 bps (fresh deploy default).
+   */
+  public async getExecutionDriftShareBps(router: Address = this.routerAddress): Promise<bigint> {
+    const key = router.toLowerCase();
+    const cached = this.driftShareCache.get(key);
+    const now = Date.now();
+    if (cached && now - cached.fetchedAt < SolverServer.DRIFT_SHARE_TTL_MS) {
+      return cached.bps;
+    }
+
+    try {
+      const bps = await this.quoter.getClient().readContract({
+        address: router,
+        abi: parseAbi(['function executionDriftShareBps() external view returns (uint256)']),
+        functionName: 'executionDriftShareBps',
+      });
+      if (bps <= 10_000n) {
+        this.driftShareCache.set(key, { bps, fetchedAt: now });
+        return bps;
+      }
+    } catch {
+      // Fall back to cached value or live mainnet default (5000 bps) if RPC/contract call fails
+    }
+
+    const fallbackBps = cached ? cached.bps : SolverServer.DEFAULT_DRIFT_SHARE_BPS;
+    this.driftShareCache.set(key, { bps: fallbackBps, fetchedAt: now });
+    return fallbackBps;
   }
 
   /**
@@ -537,15 +579,31 @@ export class SolverServer {
       runnerUpOut,
       baselineOut: opt.baselineOut,
     });
-    // Align quotedUserOut with live on-chain executionDriftShareBps = 5000 (50/50 drift split):
-    // On-chain rawDriftFee = (actualOut - quotedUserOut) * 5000 / 10000 = 50% of positiveDrift.
-    // Setting positiveDrift = 2 * totalProtocolCaptureUnits captures exact totalProtocolCaptureUnits
-    // (100% of uncontested 1.5bp shade + 50% of remaining surplus) while keeping on-chain drift share at 5000.
-    const driftSpanUnits = pricingDecision.totalProtocolCaptureUnits * 2n;
+    // Align attestedQuotedUserOut with the target router's live on-chain executionDriftShareBps:
+    // On-chain rawDriftFee = (actualOut - quotedUserOut) * executionDriftShareBps / 10_000.
+    // Setting driftSpanUnits = totalProtocolCaptureUnits * 10_000 / executionDriftShareBps ensures
+    // on-chain capture equals exact totalProtocolCaptureUnits across any router configuration (e.g., 5000 or 10_000).
+    const executionDriftShareBps = await this.getExecutionDriftShareBps(router);
+    const driftSpanUnits =
+      executionDriftShareBps > 0n
+        ? (pricingDecision.totalProtocolCaptureUnits * 10_000n) / executionDriftShareBps
+        : 0n;
     const attestedQuotedUserOut =
       opt.grossOut > driftSpanUnits
         ? opt.grossOut - driftSpanUnits
         : opt.netUserOut;
+
+    const partnerFeeBps = req.partnerFeeBps !== undefined ? Number(req.partnerFeeBps) : 0;
+    const effectiveProtocolCaptureUnits =
+      executionDriftShareBps > 0n ? pricingDecision.totalProtocolCaptureUnits : 0n;
+    const explicitPartnerFeeUnits =
+      partnerFeeBps > 0 && partnerTreasury.toLowerCase() !== '0x0000000000000000000000000000000000000000'
+        ? (opt.grossOut * BigInt(partnerFeeBps)) / 100_000n
+        : 0n;
+    const quotedNetUserOut =
+      opt.grossOut > effectiveProtocolCaptureUnits + explicitPartnerFeeUnits
+        ? opt.grossOut - effectiveProtocolCaptureUnits - explicitPartnerFeeUnits
+        : 0n;
 
     // 7. EIP-712 Quote Attestation Signing
     let quoteSignature: Hex = '0x';
@@ -605,7 +663,6 @@ export class SolverServer {
       quoteSignature,
     });
 
-    const partnerFeeBps = req.partnerFeeBps !== undefined ? Number(req.partnerFeeBps) : 0;
     const unifiedNonce = nonce & 0xffffffffffffffffn;
     const unifiedDeadline = Number(deadline & 0xffffffffn);
 
@@ -799,11 +856,11 @@ export class SolverServer {
     }
 
     return {
-      // Standard Meta-Aggregator fields (LI.FI, KyberSwap, Nordstern, DefiLlama, Oku)
+      // Standard quote response fields
       fromToken: tokenIn,
       toToken: tokenOut,
       fromAmount: amountIn.toString(),
-      toAmount: attestedQuotedUserOut.toString(),
+      toAmount: quotedNetUserOut.toString(),
       expectedOut: opt.grossOut.toString(),
       minBaselineOut: minBaselineOut.toString(),
       minUserOut: minUserOut.toString(),
@@ -1680,6 +1737,7 @@ export class SolverServer {
   public async start(port = 3000): Promise<void> {
     this.server = this.createHttpServer();
     globalPoolDiscovery.startListener();
+    const driftShareBps = await this.getExecutionDriftShareBps(this.routerAddress);
     if (process.env.TAPE_UNISWAPX_FILLER_ADDRESS) {
       this.uniswapxWatcher = new UniswapXDutchV3Watcher({ solver: this });
       this.uniswapxWatcher.start();
@@ -1689,6 +1747,7 @@ export class SolverServer {
         console.log(`🚀 Tape Finance Solver API listening on port ${port}`);
         console.log(`📡 Robinhood Chain ID: ${ROBINHOOD_CHAIN.id}`);
         console.log(`🏛️ Default Router: ${this.routerAddress}`);
+        console.log(`⚖️ On-Chain executionDriftShareBps: ${driftShareBps.toString()} bps`);
         console.log(`🔑 Authorized Quote Signer: ${this.quoteSignerAccount?.address || 'None'}`);
         resolve();
       });

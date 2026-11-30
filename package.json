@@ -1,0 +1,63 @@
+{
+  "name": "tapefinance",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "fetch-30d": "npx tsx fetch_30d_swaps.ts",
+    "fetch-15d-full": "npx tsx fetch_15d_full_cycle.ts",
+    "fetch-swaps": "npx tsx fetch_robinhood_swaps.ts",
+    "backtest": "npx tsx tape_backtest.ts",
+    "backtest-2d": "npx tsx run_verified_backtest.ts robinhood_15d_full24h_swaps.csv",
+    "census-2d": "npx tsx run_full_census_2d.ts",
+    "verified-backtest": "npx tsx run_verified_backtest.ts",
+    "query": "python3 query_db.py",
+    "contracts:build": "PATH=\"$HOME/.foundry/bin:$PATH\" forge build",
+    "contracts:test": "PATH=\"$HOME/.foundry/bin:$PATH\" forge test -vv",
+    "contracts:deploy:dry-run": "PATH=\"$HOME/.foundry/bin:$PATH\" forge script contracts/script/DeployTapeRouter.s.sol --tc DeployTapeRouter --rpc-url https://rpc.mainnet.chain.robinhood.com",
+    "solver:start": "npx tsx packages/solver/src/server.ts",
+    "solver:test": "npx tsx packages/solver/test/sla_benchmark.test.ts && npx tsx packages/solver/test/aggregator_quote.test.ts && npx tsx packages/solver/test/v2_2_solver.test.ts && npx tsx packages/solver/test/v2_4_solver.test.ts && npx tsx packages/solver/test/jit_permissionless_discovery.test.ts",
+    "solver:test:aggregator": "npx tsx packages/solver/test/aggregator_quote.test.ts",
+    "solver:test:sla": "npx tsx packages/solver/test/sla_benchmark.test.ts",
+    "solver:test:v2_4": "npx tsx packages/solver/test/v2_4_solver.test.ts",
+    "sdk:build": "npm --prefix packages/sdk run build",
+    "sdk:test": "npx tsx packages/sdk/test/client.test.ts",
+    "demo:dev": "npm --prefix apps/demo-web run dev",
+    "demo:build": "npm --prefix apps/demo-web run build",
+    "test": "PATH=\"$HOME/.foundry/bin:$PATH\" forge test -vv && npx tsx packages/solver/test/v2_2_solver.test.ts && npx tsx packages/solver/test/v2_4_solver.test.ts && npx tsx packages/solver/test/solver.fork.test.ts && npx tsx packages/sdk/test/client.test.ts",
+    "test:mainnet": "npx tsx scripts/mainnet_test_runner.ts",
+    "test:verification-suite": "npx tsx scripts/mainnet_verification_suite.ts",
+    "replay:pull": "npx tsx scripts/blockmachine-replay/pull-window.ts",
+    "replay:audit": "npx tsx scripts/blockmachine-replay/audit-profitability.ts",
+    "replay:sweep": "npx tsx scripts/blockmachine-replay/audit-profitability.ts --sweep",
+    "replay:test": "npx tsx --test scripts/blockmachine-replay/test/replay.test.ts",
+    "validate-820k": "npx tsx scripts/validate_against_820k_benchmark.ts",
+    "replay:820k": "npx tsx scripts/run_permissionless_820k_replay.ts",
+    "research:v4-hooks": "npx tsx scripts/research_v4_hook_exploits.ts",
+    "benchmark:diff": "npx tsx scripts/compare_against_baseline.ts",
+    "predeploy:gate": "bash scripts/predeploy-gate.sh"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dd5-code/TapeFinance.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/dd5-code/TapeFinance/issues"
+  },
+  "homepage": "https://github.com/dd5-code/TapeFinance#readme",
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "dotenv": "^18.0.10",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "viem": "^2.58.4"
+  }
+}

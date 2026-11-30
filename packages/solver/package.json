@@ -1,0 +1,27 @@
+{
+  "name": "@tapefinance/solver",
+  "version": "1.0.0",
+  "description": "Tape Finance Low-Latency TypeScript Convex Quoter & Routing API",
+  "main": "dist/index.js",
+  "type": "module",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "start": "tsx src/server.ts",
+    "build": "tsc",
+    "test": "tsx test/dislocation_and_regime.test.ts && tsx test/sla_benchmark.test.ts && tsx test/aggregator_quote.test.ts && tsx test/v2_2_solver.test.ts && tsx --test test/triangle_router.test.ts && tsx --test test/portfolio_engine.test.ts && tsx --test test/launchpad_subsecond_indexer.test.ts",
+    "test:launchpad": "tsx --test test/launchpad_subsecond_indexer.test.ts",
+    "test:triangle": "tsx --test test/triangle_router.test.ts",
+    "test:basket": "tsx --test test/portfolio_engine.test.ts",
+    "test:dislocation": "tsx test/dislocation_and_regime.test.ts",
+    "test:sla": "tsx test/sla_benchmark.test.ts"
+  },
+  "dependencies": {
+    "viem": "^2.58.0",
+    "dotenv": "^18.0.10"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}

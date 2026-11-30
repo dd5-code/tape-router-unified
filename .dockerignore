@@ -1,0 +1,17 @@
+node_modules
+.git
+.env
+.env.*
+!.env.example
+data
+out
+cache
+broadcast
+lib
+web
+apps
+reports
+research
+*.png
+*.db
+*.sqlite

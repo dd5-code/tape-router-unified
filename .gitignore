@@ -1,0 +1,67 @@
+# Environment variables & secrets
+.env
+.env.*
+!.env.example
+!packages/*/.env.example
+!apps/*/.env.example
+
+# Foundry
+out/
+cache/
+broadcast/
+
+# Node & Package Managers
+node_modules/
+dist/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+build/
+develop-eggs/
+downloads/
+eggs/
+.eggs/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+.venv/
+venv/
+ENV/
+
+# IDE & OS
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# Databases & logs
+*.sqlite
+*.db
+*.log
+/tmp/
+
+# Large replay datasets & CSVs
+data/*.ndjson
+*.ndjson
+*.csv
+robinhood_15d_full24h_swaps.csv
+robinhood_chain_30d_swaps.csv
+tape_15d_backtest_detailed.csv
+tape_15d_verified_onchain.csv
+tape_2d_verified_onchain.csv
+tape_backtest_detailed.csv
